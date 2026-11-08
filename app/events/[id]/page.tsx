@@ -277,6 +277,7 @@ const EventPage = ({ params }: EventPageProps) => {
           setEditingTracklist(false);
           reloadAfterWrite();
         }}
+        onCancel={() => setEditingTracklist(false)}
       />
 
       {event.songs.length === 0 && <p className={styles.empty}>No songs on this setlist yet.</p>}

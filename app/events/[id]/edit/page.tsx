@@ -37,7 +37,8 @@ const TracklistEditPage = ({ params }: EditPageProps) => {
     return <p className={styles.empty}>This event is played or locked -- its tracklist can no longer be edited.</p>;
   }
 
-  return <TracklistEditModal open eventId={id} onDone={() => router.push(`/events/${id}`)} />;
+  const backToEvent = () => router.push(`/events/${id}`);
+  return <TracklistEditModal open eventId={id} onDone={backToEvent} onCancel={backToEvent} />;
 };
 
 export default TracklistEditPage;

@@ -169,7 +169,12 @@ type TracklistEditModalProps = {
   // Called with the PATCHed settings after a scope-chip toggle, so a caller passing
   // initialSettings can keep its copy current for the next open.
   onSettingsChange?: (updated: Settings) => void;
+  // Called after a successful commit (the caller should refresh whatever shows the tracklist).
   onDone: () => void;
+  // Called when the modal closes WITHOUT having written anything: closed while the event was
+  // still loading, after a failed load, or with no edits made. Required (not optional) so a
+  // caller can't forget it and end up with a close that does nothing.
+  onCancel: () => void;
 };
 
 // Wraps the former app/events/[id]/edit/page.tsx in a Dialog, mirroring the EditSongModal/
@@ -186,7 +191,10 @@ type TracklistEditModalProps = {
 // Every edit (add/remove/reorder/override) mutates `buffer` locally only (spec tracklist-
 // batch-save §1) -- it's seeded once per open (from initialEvent or the open-time event fetch)
 // and never reseeded while open, not even when the caller's own copy of the event refreshes.
-// Done and Dialog's own onClose both commit the whole buffer in one PUT request (§5). The two
+// Done and Dialog's own onClose both go through handleClose, which commits the whole buffer in
+// one PUT request (§5) -- but ONLY if the buffer was actually loaded and the user changed it. The
+// commit PUT-replaces the whole tracklist, so committing a not-yet-loaded (empty) or untouched
+// buffer would wipe or needlessly overwrite the real data; those closes call onCancel. The two
 // exceptions that still hit the network immediately both touch global master data, not this
 // event's tracklist: NewSongModal's song-creation POST (§3) and EditSongModal's song PATCH
 // (row pencil), after which handleSongSaved patches the buffer in place.
@@ -197,6 +205,7 @@ const TracklistEditModal = ({
   initialSettings,
   onSettingsChange,
   onDone,
+  onCancel,
 }: TracklistEditModalProps) => {
   // Age check done once here for a modal mounted already open (the transition below covers
   // every later open), so the event/buffer/eventSeeded initializers agree with each other.
@@ -217,6 +226,12 @@ const TracklistEditModal = ({
   const [settingsSeeded, setSettingsSeeded] = useState(() => open && initialSettings != null);
   const [error, setError] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
+  // True once the user has changed the buffer in this open (add/remove/reorder/override). With
+  // `event !== null` (buffer seeded or fetched -- the two are always set together) it gates the
+  // commit, see handleClose. A flag rather than a diff against the seed: move-down-then-up still
+  // counts, costing one redundant PUT of identical data. handleSongSaved's in-place patches follow
+  // a global song edit rather than change the tracklist, so they don't set it.
+  const [dirty, setDirty] = useState(false);
   const [overrideTarget, setOverrideTarget] = useState<string | null>(null);
   // Non-null while the "create '<query>' as a new song" flow from the combobox is open --
   // holds the query text as the modal's initialTitle. Lives here (not in the combobox) since
@@ -245,6 +260,7 @@ const TracklistEditModal = ({
     if (open) {
       setOverrideTarget(null);
       setError(null);
+      setDirty(false);
       const seed = usableEventSeed(initialEvent);
       setEvent(seed);
       setBuffer(seed ? seedBuffer(seed) : []);
@@ -326,6 +342,7 @@ const TracklistEditModal = ({
   };
 
   const addSong = (summary: SongSummary | SongDetail) => {
+    setDirty(true);
     const values = valuesFromSummary(summary);
     setBuffer((prev) => [
       ...prev,
@@ -342,11 +359,18 @@ const TracklistEditModal = ({
     ]);
   };
 
-  const addSpacer = () => setBuffer((prev) => [...prev, { kind: "spacer", id: null, clientKey: genTempId() }]);
+  const addSpacer = () => {
+    setDirty(true);
+    setBuffer((prev) => [...prev, { kind: "spacer", id: null, clientKey: genTempId() }]);
+  };
 
-  const removeEntry = (clientKey: string) => setBuffer((prev) => prev.filter((e) => e.clientKey !== clientKey));
+  const removeEntry = (clientKey: string) => {
+    setDirty(true);
+    setBuffer((prev) => prev.filter((e) => e.clientKey !== clientKey));
+  };
 
-  const moveEntry = (index: number, direction: -1 | 1) =>
+  const moveEntry = (index: number, direction: -1 | 1) => {
+    setDirty(true);
     setBuffer((prev) => {
       const target = index + direction;
       if (target < 0 || target >= prev.length) return prev;
@@ -354,11 +378,14 @@ const TracklistEditModal = ({
       [next[index], next[target]] = [next[target], next[index]];
       return next;
     });
+  };
 
-  const patchOverrides = (clientKey: string, patch: OverridePatch) =>
+  const patchOverrides = (clientKey: string, patch: OverridePatch) => {
+    setDirty(true);
     setBuffer((prev) =>
       prev.map((e) => (e.kind === "song" && e.clientKey === clientKey ? { ...e, overrides: { ...e.overrides, ...patch } } : e)),
     );
+  };
 
   // Opening the song editor drops any open override panel: its prefilled initial values would be
   // stale once the song is saved, and discarding its unsaved drafts matches what closing this
@@ -451,10 +478,9 @@ const TracklistEditModal = ({
     }
   };
 
-  // Commits the whole buffer in one request (spec §5). Wired to both Done and Dialog's own
-  // onClose (backdrop click / Escape) by design -- this modal has no separate discard/cancel
-  // path. On failure the dialog stays open and `buffer` is untouched,
-  // since it's never cleared/reset here -- none of the user's local edits are lost.
+  // Commits the whole buffer in one request (spec §5). Only reached via handleClose, which
+  // guarantees the buffer was loaded and edited. On failure the dialog stays open and `buffer` is
+  // untouched, since it's never cleared/reset here -- none of the user's local edits are lost.
   const handleCommit = async () => {
     if (committing) return; // guards a double-fire from Done-click racing backdrop-click
     setCommitting(true);
@@ -472,13 +498,27 @@ const TracklistEditModal = ({
     }
   };
 
+  // Single close path for Done, backdrop click and Escape (no separate discard button). Writing is
+  // the exception: PUT replaces the whole tracklist, so an empty buffer that merely hasn't loaded
+  // (fetch pending or failed) must never be sent -- that deleted the real tracklist. Unloaded or
+  // untouched -> close without a request. A loaded buffer the user emptied on purpose is `dirty`
+  // and still saves as an empty list.
+  const handleClose = () => {
+    if (committing) return;
+    if (event === null || !dirty) {
+      onCancel();
+      return;
+    }
+    handleCommit();
+  };
+
   const availableSongs = allSongs?.filter((s) => !s.archived) ?? [];
   const songSummaryByGroupId = new Map((allSongs ?? []).map((s) => [s.id, s]));
   const scopes = settings ? scopesFromSettings(settings) : null;
   const ready = event !== null && allSongs !== null && settings !== null && scopes !== null;
 
   return (
-    <Dialog open={open} onClose={handleCommit} fullWidth maxWidth="lg" slotProps={{ paper: { sx: { height: "85vh" } } }}>
+    <Dialog open={open} onClose={handleClose} fullWidth maxWidth="lg" slotProps={{ paper: { sx: { height: "85vh" } } }}>
       <DialogTitle>
         {event ? `${formatGermanDate(event.date)} · ${EVENT_TYPE_LABELS[event.type]}` : "Loading..."}
       </DialogTitle>
@@ -509,7 +549,7 @@ const TracklistEditModal = ({
 
             {/* Layered over this Dialog, which stays open and mounted underneath. MUI's modal
                 manager routes backdrop clicks and Escape to the topmost modal only, so those
-                close just this one and never reach this Dialog's onClose (handleCommit). */}
+                close just this one and never reach this Dialog's onClose (handleClose). */}
             <EditSongModal
               open={editSongGroupId !== null}
               groupId={editSongGroupId ?? ""}
@@ -624,7 +664,7 @@ const TracklistEditModal = ({
         )}
       </DialogContent>
       <DialogActions>
-        <Button type="button" variant="contained" color="primary" onClick={handleCommit} disabled={committing}>
+        <Button type="button" variant="contained" color="primary" onClick={handleClose} disabled={committing}>
           {committing ? "Saving..." : "Done"}
         </Button>
       </DialogActions>
