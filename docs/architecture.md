@@ -64,6 +64,7 @@ app/
     songs/route.ts                       GET (list), POST (create)
     songs/[groupId]/route.ts             GET (detail+history), PATCH (version bump)
     songs/[groupId]/versions/[version]/  GET (specific historical version)
+    songs/[groupId]/events/route.ts      GET (non-archived events using this song group, overrides resolved)
     songs/[groupId]/archive/route.ts     PATCH (archive toggle)
     events/route.ts                      GET (list), POST (create)
     events/[id]/route.ts                 GET (detail, resolved tracklist), PATCH (metadata/status)

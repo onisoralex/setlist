@@ -3,6 +3,8 @@
 import { use, useEffect, useState } from "react";
 import EditIconButton from "@/components/EditIconButton";
 import EditSongModal from "@/components/EditSongModal";
+import SongEventsIconButton from "@/components/SongEventsIconButton";
+import SongEventsModal from "@/components/SongEventsModal";
 import { apiFetch } from "@/lib/api-client";
 import { formatGermanDateTime } from "@/lib/date-format";
 import { applyOctaveUpSymbol } from "@/lib/notation";
@@ -19,6 +21,7 @@ const SongDetailPage = ({ params }: SongDetailPageProps) => {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
 
   const loadSong = () => {
     Promise.all([
@@ -47,7 +50,10 @@ const SongDetailPage = ({ params }: SongDetailPageProps) => {
         <p className={styles.meta}>
           {song.key} ({song.transpose}) &middot; {song.instrument}
         </p>
-        <EditIconButton onClick={() => setEditOpen(true)} />
+        <div className={styles.actions}>
+          <EditIconButton onClick={() => setEditOpen(true)} />
+          <SongEventsIconButton onClick={() => setEventsOpen(true)} />
+        </div>
       </div>
 
       {song.notes && <p className={styles.notes}>{song.notes}</p>}
@@ -69,6 +75,10 @@ const SongDetailPage = ({ params }: SongDetailPageProps) => {
             ))}
           </ul>
         </details>
+      )}
+
+      {eventsOpen && (
+        <SongEventsModal groupId={groupId} songName={formatSongDisplayName(song)} onClose={() => setEventsOpen(false)} />
       )}
 
       <EditSongModal

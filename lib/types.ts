@@ -46,6 +46,21 @@ export type SongDetail = {
   versions: SongVersionInfo[];
 };
 
+// One row of GET /api/songs/:groupId/events -- a placement of the song in a non-archived event,
+// with key/transpose/instrument already resolved against that event's per-field overrides.
+export type SongEventUsage = {
+  entryId: string;
+  eventId: string;
+  date: string;
+  type: EventType;
+  name: string | null;
+  status: EventStatus;
+  version: number;
+  key: string;
+  transpose: string;
+  instrument: string;
+};
+
 export type EventSummary = {
   id: string;
   date: string;

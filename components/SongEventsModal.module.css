@@ -1,0 +1,28 @@
+.message {
+  color: var(--color-foreground-muted);
+}
+
+.error {
+  color: var(--color-danger);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.rowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.rowTitle {
+  font-weight: 600;
+}
+
+.rowDetails {
+  font-size: var(--font-size-sm);
+  color: var(--color-foreground-muted);
+  overflow-wrap: anywhere;
+}

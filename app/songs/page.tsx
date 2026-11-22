@@ -9,6 +9,8 @@ import ChangeTitleModal from "@/components/ChangeTitleModal";
 import EditIconButton from "@/components/EditIconButton";
 import EditSongModal from "@/components/EditSongModal";
 import NewSongModal from "@/components/NewSongModal";
+import SongEventsIconButton from "@/components/SongEventsIconButton";
+import SongEventsModal from "@/components/SongEventsModal";
 import SearchScopeChips from "@/components/SearchScopeChips";
 import { useSetHeaderTitle } from "@/components/HeaderTitleProvider";
 import { apiFetch } from "@/lib/api-client";
@@ -34,6 +36,7 @@ const SongListPage = () => {
   const [renameTarget, setRenameTarget] = useState<SongSummary | null>(null);
   const [newSongOpen, setNewSongOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<string | null>(null);
+  const [eventsTarget, setEventsTarget] = useState<SongSummary | null>(null);
 
   const loadSongs = () => {
     apiFetch<SongSummary[]>("/api/songs")
@@ -157,6 +160,7 @@ const SongListPage = () => {
             </Link>
             <div className={styles.rowActions}>
               <EditIconButton onClick={() => setEditTarget(song.id)} />
+              <SongEventsIconButton onClick={() => setEventsTarget(song)} />
               <Button type="button" variant="contained" color="secondary" size="small" onClick={() => setRenameTarget(song)}>
                 Rename
               </Button>
@@ -170,6 +174,14 @@ const SongListPage = () => {
           currentTitle={renameTarget.title}
           onSave={handleSaveTitle}
           onCancel={() => setRenameTarget(null)}
+        />
+      )}
+
+      {eventsTarget && (
+        <SongEventsModal
+          groupId={eventsTarget.id}
+          songName={formatSongDisplayName(eventsTarget)}
+          onClose={() => setEventsTarget(null)}
         />
       )}
 
