@@ -43,6 +43,9 @@ export type SongDetail = {
   notes: string | null;
   sheet: string | null;
   version: number;
+  // Distinct events (any status, archived included) whose tracklist references this song.
+  // Delete is only offered at 0.
+  usedInEventCount: number;
   versions: SongVersionInfo[];
 };
 

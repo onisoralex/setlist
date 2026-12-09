@@ -1,9 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { badRequest, notFound } from "@/lib/api-response";
+import { Prisma } from "@/generated/prisma/client";
+import { badRequest, locked, notFound } from "@/lib/api-response";
+import { countEventsUsingSong } from "@/lib/song-usage";
 import { bumpSongVersion, SongGroupNotFoundError } from "@/lib/song-versioning";
 
 type RouteParams = { params: Promise<{ groupId: string }> };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Thrown inside the DELETE transaction to roll it back and map to a 409 / 404 outside of it.
+class SongInUseError extends Error {
+  eventCount: number;
+  constructor(eventCount: number) {
+    super(`Song is used in ${eventCount} event(s)`);
+    this.eventCount = eventCount;
+  }
+}
 
 // GET /api/songs/:groupId -- current version's full detail + past version list for history.
 export const GET = async (_request: NextRequest, { params }: RouteParams) => {
@@ -32,6 +45,9 @@ export const GET = async (_request: NextRequest, { params }: RouteParams) => {
     notes: current.notes,
     sheet: current.sheet,
     version: current.version,
+    // Drives the edit modal's Delete button (enabled only at 0). Advisory only -- DELETE
+    // re-checks server-side.
+    usedInEventCount: await countEventsUsingSong(prisma, groupId),
     versions: [current, ...history].map((song) => ({
       id: song.id,
       version: song.version,
@@ -142,6 +158,49 @@ export const PATCH = async (request: NextRequest, { params }: RouteParams) => {
   } catch (error) {
     if (error instanceof SongGroupNotFoundError) {
       return notFound(error.message);
+    }
+    throw error;
+  }
+};
+
+// DELETE /api/songs/:groupId -- hard delete, allowed ONLY for a song no tracklist references.
+// Why the guard: a referenced song carries history (played setlists, archived events), so it
+// must be archived or merged, never deleted -- see `delete-policy` / `song-delete-and-merge` in
+// the Hive project's decisions.md. The client disables its button too, but this re-check inside
+// the same transaction is the source of truth (another device may have added the song to an
+// event since the modal loaded). Song -> SongGroup is onDelete: Restrict, so the version rows
+// go first. If a reference is inserted between the count and the delete, the Restrict FKs on
+// track_list_song make the delete fail (P2003), which is mapped to the same 409.
+export const DELETE = async (_request: NextRequest, { params }: RouteParams) => {
+  const { groupId } = await params;
+  if (!UUID_PATTERN.test(groupId)) {
+    return badRequest("groupId must be a UUID");
+  }
+
+  try {
+    const deletedVersions = await prisma.$transaction(async (tx) => {
+      const group = await tx.songGroup.findUnique({ where: { id: groupId }, select: { id: true } });
+      if (!group) {
+        throw new SongGroupNotFoundError(groupId);
+      }
+      const eventCount = await countEventsUsingSong(tx, groupId);
+      if (eventCount > 0) {
+        throw new SongInUseError(eventCount);
+      }
+      const { count } = await tx.song.deleteMany({ where: { songGroupId: groupId } });
+      await tx.songGroup.delete({ where: { id: groupId } });
+      return count;
+    });
+    return NextResponse.json({ id: groupId, deletedVersions });
+  } catch (error) {
+    if (error instanceof SongGroupNotFoundError) {
+      return notFound(error.message);
+    }
+    if (error instanceof SongInUseError) {
+      return locked(`Song is used in ${error.eventCount} event${error.eventCount === 1 ? "" : "s"} - merge or archive instead`);
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return locked("Song became used in an event - merge or archive instead");
     }
     throw error;
   }

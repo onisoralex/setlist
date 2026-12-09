@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import EditIconButton from "@/components/EditIconButton";
 import EditSongModal from "@/components/EditSongModal";
 import SongEventsIconButton from "@/components/SongEventsIconButton";
@@ -17,6 +18,7 @@ type SongDetailPageProps = { params: Promise<{ groupId: string }> };
 
 const SongDetailPage = ({ params }: SongDetailPageProps) => {
   const { groupId } = use(params);
+  const router = useRouter();
   const [song, setSong] = useState<SongDetail | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +91,7 @@ const SongDetailPage = ({ params }: SongDetailPageProps) => {
           loadSong();
         }}
         onCancel={() => setEditOpen(false)}
+        onDeleted={() => router.push("/songs")}
       />
     </div>
   );

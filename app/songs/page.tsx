@@ -98,6 +98,11 @@ const SongListPage = () => {
     loadSongs();
   };
 
+  const handleSongDeleted = (groupId: string) => {
+    setEditTarget(null);
+    setSongs((prev) => prev && prev.filter((song) => song.id !== groupId));
+  };
+
   const handleSongSaved = () => {
     setEditTarget(null);
     loadSongs();
@@ -198,6 +203,7 @@ const SongListPage = () => {
         open={editTarget !== null}
         groupId={editTarget ?? ""}
         onSaved={handleSongSaved}
+        onDeleted={handleSongDeleted}
         onCancel={() => setEditTarget(null)}
       />
     </div>

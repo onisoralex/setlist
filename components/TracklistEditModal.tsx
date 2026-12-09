@@ -478,6 +478,18 @@ const TracklistEditModal = ({
     }
   };
 
+  // A song can only be deleted while no event references it, so any buffer entries for it are
+  // rows added this session (id null) -- drop them, or the commit PUT would point at a song
+  // that no longer exists. The cache was already invalidated by EditSongModal.
+  const handleSongDeleted = (groupId: string) => {
+    setEditSongGroupId(null);
+    setBuffer((prev) => prev.filter((entry) => entry.kind !== "song" || entry.songGroupId !== groupId));
+    setAllSongs((prev) => prev && prev.filter((song) => song.id !== groupId));
+    fetchAndCacheSongs()
+      .then(setAllSongs)
+      .catch(() => {});
+  };
+
   // Commits the whole buffer in one request (spec §5). Only reached via handleClose, which
   // guarantees the buffer was loaded and edited. On failure the dialog stays open and `buffer` is
   // untouched, since it's never cleared/reset here -- none of the user's local edits are lost.
@@ -555,6 +567,7 @@ const TracklistEditModal = ({
               groupId={editSongGroupId ?? ""}
               onSaved={handleSongSaved}
               onCancel={() => setEditSongGroupId(null)}
+              onDeleted={handleSongDeleted}
             />
 
             <ul className={styles.list}>
