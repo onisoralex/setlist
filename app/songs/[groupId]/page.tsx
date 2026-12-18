@@ -92,6 +92,10 @@ const SongDetailPage = ({ params }: SongDetailPageProps) => {
         }}
         onCancel={() => setEditOpen(false)}
         onDeleted={() => router.push("/songs")}
+        onMerged={(_sourceGroupId, survivorGroupId) => {
+          setEditOpen(false);
+          router.push(`/songs/${survivorGroupId}`);
+        }}
       />
     </div>
   );

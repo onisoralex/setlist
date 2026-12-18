@@ -29,6 +29,7 @@ const SongEditPage = ({ params }: SongEditPageProps) => {
       onSaved={() => router.push(`/songs/${groupId}`)}
       onCancel={() => router.push(`/songs/${groupId}`)}
       onDeleted={() => router.push("/songs")}
+      onMerged={(_sourceGroupId, survivorGroupId) => router.push(`/songs/${survivorGroupId}`)}
     />
   );
 };

@@ -21,6 +21,9 @@ type SongFormProps = {
   submitLabel: string;
   onSubmit: (values: SongFormValues) => Promise<void>;
   onCancel?: () => void;
+  // Reports whether the fields currently differ from initialValues, so a host can gate actions
+  // that act on saved state only (EditSongModal's merge).
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
 const EMPTY_VALUES: SongFormValues = {
@@ -42,7 +45,7 @@ const QUESTION_MARK_DEFAULT_FIELDS = ["key", "transpose", "instrument"] as const
 // Shared by the "new song" and "edit song" screens (spec §5) -- both always write a full set
 // of fields (edit always creates a new version via PATCH, never a partial per-event override,
 // see docs/specs/00-foundation.md §5 "Song edit"), so one form component covers both.
-const SongForm = ({ initialValues, submitLabel, onSubmit, onCancel }: SongFormProps) => {
+const SongForm = ({ initialValues, submitLabel, onSubmit, onCancel, onDirtyChange }: SongFormProps) => {
   const [values, setValues] = useState<SongFormValues>(initialValues ?? EMPTY_VALUES);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +53,10 @@ const SongForm = ({ initialValues, submitLabel, onSubmit, onCancel }: SongFormPr
   const handleChange = (field: keyof SongFormValues) => (
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
-    setValues((prev) => ({ ...prev, [field]: event.target.value }));
+    const next = { ...values, [field]: event.target.value };
+    setValues(next);
+    const baseline = initialValues ?? EMPTY_VALUES;
+    onDirtyChange?.((Object.keys(next) as (keyof SongFormValues)[]).some((key) => next[key] !== baseline[key]));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {

@@ -21,6 +21,9 @@ class SongInUseError extends Error {
 // GET /api/songs/:groupId -- current version's full detail + past version list for history.
 export const GET = async (_request: NextRequest, { params }: RouteParams) => {
   const { groupId } = await params;
+  if (!UUID_PATTERN.test(groupId)) {
+    return badRequest("groupId must be a UUID");
+  }
 
   const group = await prisma.songGroup.findUnique({
     where: { id: groupId },
@@ -64,6 +67,9 @@ export const GET = async (_request: NextRequest, { params }: RouteParams) => {
 // run inside one transaction so a request touching both can't leave things half-applied.
 export const PATCH = async (request: NextRequest, { params }: RouteParams) => {
   const { groupId } = await params;
+  if (!UUID_PATTERN.test(groupId)) {
+    return badRequest("groupId must be a UUID");
+  }
   const body = await request.json();
 
   let title: string | undefined;
@@ -158,6 +164,11 @@ export const PATCH = async (request: NextRequest, { params }: RouteParams) => {
   } catch (error) {
     if (error instanceof SongGroupNotFoundError) {
       return notFound(error.message);
+    }
+    // A stale form saving a group that was deleted or merged away: tx.songGroup.update throws
+    // P2025 (record not found) rather than returning null.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return notFound("This song no longer exists - it was deleted or merged into another song");
     }
     throw error;
   }

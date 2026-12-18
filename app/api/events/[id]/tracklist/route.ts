@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { badRequest, locked, notFound } from "@/lib/api-response";
+import { isTransactionConflict, TX_CONFLICT_MESSAGE } from "@/lib/tx-conflict";
 import { commitTracklistBatch, InvalidOverrideValueError, resolveTrackListEntry } from "@/lib/track-list";
 import type { TracklistBatchEntry } from "@/lib/types";
 
@@ -104,6 +105,11 @@ export const PUT = async (request: NextRequest, { params }: RouteParams) => {
   } catch (error) {
     if (error instanceof InvalidOverrideValueError) {
       return badRequest(error.message);
+    }
+    // Deadlock against a concurrent song merge; Postgres rolled this PUT back, so the client's
+    // buffer is intact and can simply retry.
+    if (isTransactionConflict(error)) {
+      return locked(TX_CONFLICT_MESSAGE);
     }
     throw error;
   }

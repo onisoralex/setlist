@@ -277,6 +277,10 @@ const EventPage = ({ params }: EventPageProps) => {
           setEditingTracklist(false);
           reloadAfterWrite();
         }}
+        // A merge inside the modal rewrites this event server-side without a Done, so treat it
+        // like any other write: otherwise the page keeps (and re-seeds the modal from) rows
+        // pointing at the merged-away song for up to the seed window.
+        onSongMerged={reloadAfterWrite}
         onCancel={() => setEditingTracklist(false)}
       />
 

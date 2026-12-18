@@ -49,6 +49,23 @@ export type SongDetail = {
   versions: SongVersionInfo[];
 };
 
+// GET /api/songs/:groupId/merge-preview?targetGroupId=... -- numbers for the merge confirm dialog.
+export type SongMergePreview = {
+  sourceTitle: string;
+  targetTitle: string;
+  versionsMoved: number;
+  eventsRepointed: number;
+  eventsWithBoth: number;
+  targetCurrentVersion: number;
+};
+
+// POST /api/songs/:groupId/merge response. `groupId` is the survivor.
+export type SongMergeResult = Omit<SongMergePreview, "sourceTitle" | "targetTitle"> & {
+  groupId: string;
+  sourceGroupId: string;
+  newCurrentVersion: number;
+};
+
 // One row of GET /api/songs/:groupId/events -- a placement of the song in a non-archived event,
 // with key/transpose/instrument already resolved against that event's per-field overrides.
 export type SongEventUsage = {

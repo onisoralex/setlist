@@ -20,3 +20,59 @@
 .confirmText {
   margin: 0;
 }
+
+.mergeZone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+}
+
+.mergeHint {
+  margin: 0;
+  color: var(--color-foreground-muted);
+}
+
+/* Two stacked cards so the direction reads top to bottom: what goes away, then what stays. */
+.mergeDirection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.mergeRemoved,
+.mergeKept {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-sm) var(--space-md);
+  border-left: 4px solid;
+  overflow-wrap: anywhere;
+}
+
+.mergeRemoved {
+  border-color: var(--color-danger);
+}
+
+.mergeKept {
+  border-color: var(--color-success);
+}
+
+.mergeLabel {
+  text-transform: uppercase;
+  font-size: 0.75em;
+  letter-spacing: 0.05em;
+  opacity: 0.8;
+}
+
+.mergeName {
+  font-weight: bold;
+}
+
+.mergeList {
+  margin: var(--space-sm) 0;
+  padding-left: var(--space-lg);
+  overflow-wrap: anywhere;
+}

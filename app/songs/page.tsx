@@ -103,6 +103,13 @@ const SongListPage = () => {
     setSongs((prev) => prev && prev.filter((song) => song.id !== groupId));
   };
 
+  // The merged-away song is gone and its versions/events now live under the survivor, whose own
+  // summary (current content is unchanged, but it may have gained DE/EN names) must be refetched.
+  const handleSongMerged = () => {
+    setEditTarget(null);
+    loadSongs();
+  };
+
   const handleSongSaved = () => {
     setEditTarget(null);
     loadSongs();
@@ -204,6 +211,7 @@ const SongListPage = () => {
         groupId={editTarget ?? ""}
         onSaved={handleSongSaved}
         onDeleted={handleSongDeleted}
+        onMerged={handleSongMerged}
         onCancel={() => setEditTarget(null)}
       />
     </div>

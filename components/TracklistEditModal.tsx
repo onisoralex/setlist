@@ -171,6 +171,11 @@ type TracklistEditModalProps = {
   onSettingsChange?: (updated: Settings) => void;
   // Called after a successful commit (the caller should refresh whatever shows the tracklist).
   onDone: () => void;
+  // Called after a song was merged away from inside this modal. The merge rewrote this event's
+  // rows on the server without going through onDone/onCancel, so a caller holding its own copy
+  // of the event (initialEvent) must drop/refresh it, or the next open seeds from rows that
+  // still point at the deleted group and every commit fails.
+  onSongMerged?: () => void;
   // Called when the modal closes WITHOUT having written anything: closed while the event was
   // still loading, after a failed load, or with no edits made. Required (not optional) so a
   // caller can't forget it and end up with a close that does nothing.
@@ -205,6 +210,7 @@ const TracklistEditModal = ({
   initialSettings,
   onSettingsChange,
   onDone,
+  onSongMerged,
   onCancel,
 }: TracklistEditModalProps) => {
   // Age check done once here for a modal mounted already open (the transition below covers
@@ -226,6 +232,9 @@ const TracklistEditModal = ({
   const [settingsSeeded, setSettingsSeeded] = useState(() => open && initialSettings != null);
   const [error, setError] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
+  // The last commit attempt failed. Switches Done to "Retry" and offers an explicit discard, so a
+  // save that can never succeed (e.g. the event changed elsewhere) is not an inescapable loop.
+  const [commitFailed, setCommitFailed] = useState(false);
   // True once the user has changed the buffer in this open (add/remove/reorder/override). With
   // `event !== null` (buffer seeded or fetched -- the two are always set together) it gates the
   // commit, see handleClose. A flag rather than a diff against the seed: move-down-then-up still
@@ -260,6 +269,7 @@ const TracklistEditModal = ({
     if (open) {
       setOverrideTarget(null);
       setError(null);
+      setCommitFailed(false);
       setDirty(false);
       const seed = usableEventSeed(initialEvent);
       setEvent(seed);
@@ -436,6 +446,12 @@ const TracklistEditModal = ({
     const songGroupId = editSongGroupId;
     setEditSongGroupId(null);
     if (songGroupId === null) return;
+    await refreshAfterSongChange(songGroupId);
+  };
+
+  // Shared tail of a song edit and a song merge: refetch, then patch the group's buffer entries
+  // in place (see handleSongSaved's comment above).
+  const refreshAfterSongChange = async (songGroupId: string) => {
     const songsLoadNumber = ++latestSongsLoad.current;
     try {
       const [eventResult, songsResult] = await Promise.all([
@@ -478,6 +494,26 @@ const TracklistEditModal = ({
     }
   };
 
+  // The edited song was merged into another group: its rows (this event's included -- the modal
+  // only opens for unlocked events, which the merge moves to the survivor's new top version)
+  // now belong to the survivor, and the source group no longer exists.
+  // The remap happens synchronously, before the refetch, so even if the refetch fails the buffer
+  // can never be committed with the deleted group id (the PUT rejects a persisted row whose
+  // songGroupId differs from the DB's, and 404s for a new row). Persisted rows keep their ids;
+  // the refetch then refreshes their displayed values the same way a song edit does.
+  const handleSongMerged = async (sourceGroupId: string, survivorGroupId: string) => {
+    setEditSongGroupId(null);
+    // Before anything else: the server already rewrote this event, so the host's copy is stale
+    // from this moment on (see the prop's comment).
+    onSongMerged?.();
+    setBuffer((prev) =>
+      prev.map((entry) =>
+        entry.kind === "song" && entry.songGroupId === sourceGroupId ? { ...entry, songGroupId: survivorGroupId } : entry,
+      ),
+    );
+    await refreshAfterSongChange(survivorGroupId);
+  };
+
   // A song can only be deleted while no event references it, so any buffer entries for it are
   // rows added this session (id null) -- drop them, or the commit PUT would point at a song
   // that no longer exists. The cache was already invalidated by EditSongModal.
@@ -497,6 +533,7 @@ const TracklistEditModal = ({
     if (committing) return; // guards a double-fire from Done-click racing backdrop-click
     setCommitting(true);
     setError(null);
+    setCommitFailed(false);
     try {
       const entries: TracklistBatchEntry[] = buffer.map((e) =>
         e.kind === "spacer" ? { kind: "spacer", id: e.id } : { kind: "song", id: e.id, songGroupId: e.songGroupId, overrides: e.overrides },
@@ -505,6 +542,7 @@ const TracklistEditModal = ({
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save tracklist changes");
+      setCommitFailed(true);
     } finally {
       setCommitting(false);
     }
@@ -568,6 +606,7 @@ const TracklistEditModal = ({
               onSaved={handleSongSaved}
               onCancel={() => setEditSongGroupId(null)}
               onDeleted={handleSongDeleted}
+              onMerged={handleSongMerged}
             />
 
             <ul className={styles.list}>
@@ -677,8 +716,23 @@ const TracklistEditModal = ({
         )}
       </DialogContent>
       <DialogActions>
+        {commitFailed && (
+          // The only way out of a save that keeps failing. Explicit and confirmed because it
+          // throws the buffer away; Escape/backdrop still just retry the save.
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            onClick={() => {
+              if (window.confirm("Discard your unsaved tracklist changes and close?")) onCancel();
+            }}
+            disabled={committing}
+          >
+            Discard changes
+          </Button>
+        )}
         <Button type="button" variant="contained" color="primary" onClick={handleClose} disabled={committing}>
-          {committing ? "Saving..." : "Done"}
+          {committing ? "Saving..." : commitFailed ? "Retry" : "Done"}
         </Button>
       </DialogActions>
     </Dialog>
